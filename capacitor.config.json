@@ -1,0 +1,6 @@
+{
+  "appId": "com.golgenisanci.oyun",
+  "appName": "Gölge Nişancı",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
