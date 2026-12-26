@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gölge Nişancı</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: #090b10;
+            color: #e2e8f0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            touch-action: none;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at 50% 40%, #1e293b 0%, #090b10 100%);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        .hud {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .stat-box {
+            background: rgba(9, 11, 16, 0.75);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 10px 16px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 14px;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .val-score { color: #22d3ee; }
+        .val-ammo { color: #fbbf24; }
+        .val-time { color: #f43f5e; }
+
+        .controls {
+            position: absolute;
+            bottom: 24px;
+            right: 24px;
+            display: flex;
+            gap: 14px;
+            z-index: 10;
+        }
+
+        .btn-action {
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(8px);
+            color: white;
+            font-weight: 800;
+            font-size: 12px;
+            letter-spacing: 0.5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            transition: transform 0.1s ease, background 0.15s ease;
+        }
+
+        .btn-action:active {
+            transform: scale(0.92);
+        }
+
+        #fireBtn {
+            background: linear-gradient(135deg, #ef4444, #b91c1c);
+            border-color: #fca5a5;
+            width: 78px;
+            height: 78px;
+        }
+
+        #zoomBtn.active {
+            background: linear-gradient(135deg, #06b6d4, #0284c7);
+            border-color: #7dd3fc;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(9, 11, 16, 0.88);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            z-index: 20;
+            transition: opacity 0.25s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        h1 {
+            font-size: 36px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #f43f5e, #fbbf24);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 2px;
+            text-align: center;
+        }
+
+        p {
+            color: #94a3b8;
+            font-size: 15px;
+            text-align: center;
+            max-width: 82%;
+            line-height: 1.5;
+        }
+
+        .start-btn {
+            background: linear-gradient(135deg, #f43f5e, #e11d48);
+            color: white;
+            border: none;
+            padding: 16px 42px;
+            font-size: 16px;
+            font-weight: 800;
+            border-radius: 14px;
+            letter-spacing: 1px;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(244, 63, 94, 0.4);
+        }
+
+        .start-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div class="hud">
+            <div class="stat-box">SKOR <span id="score" class="val-score">0</span></div>
+            <div class="stat-box">SÜRE <span id="time" class="val-time">45</span>s</div>
+            <div class="stat-box">MERMİ <span id="ammo" class="val-ammo">6</span>/6</div>
+        </div>
+
+        <div class="controls">
+            <button id="zoomBtn" class="btn-action">DÜRBÜN</button>
+            <button id="fireBtn" class="btn-action">ATEŞ</button>
+        </div>
+
+        <div id="overlay" class="overlay">
+            <h1 id="title">GÖLGE NİŞANCI</h1>
+            <p id="subtitle">Ekranda parmağını kaydırarak nişan al. Dürbünü aç, tam ortadan (kırmızı bölge) vur ve yüksek skor yap!</p>
+            <button id="startBtn" class="start-btn">GÖREVE BAŞLA</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const timeEl = document.getElementById('time');
+        const ammoEl = document.getElementById('ammo');
+        const zoomBtn = document.getElementById('zoomBtn');
+        const fireBtn = document.getElementById('fireBtn');
+        const overlay = document.getElementById('overlay');
+        const titleEl = document.getElementById('title');
+        const subtitleEl = document.getElementById('subtitle');
+        const startBtn = document.getElementById('startBtn');
+
+        let width, height;
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        let running = false;
+        let score = 0;
+        let timeLeft = 45;
+        let ammo = 6;
+        let reloading = false;
+        let zoomed = false;
+        let recoil = 0;
+
+        let aim = { x: width / 2, y: height / 2 };
+        let targets = [];
+        let particles = [];
+        let floatingTexts = [];
+        let lastTime = 0;
+        let timerAcc = 0;
+
+        function spawnTarget() {
+            const radius = 22 + Math.random() * 14;
+            const side = Math.random() < 0.5 ? -1 : 1;
+            const y = height * (0.25 + Math.random() * 0.45);
+            targets.push({
+                x: side === 1 ? -radius : width + radius,
+                y,
+                vx: side * (55 + Math.random() * 90),
+                vy: (Math.random() - 0.5) * 20,
+                radius,
+                bobOffset: Math.random() * Math.PI * 2
+            });
+        }
+
+        function resetGame() {
+            score = 0;
+            timeLeft = 45;
+            ammo = 6;
+            reloading = false;
+            zoomed = false;
+            zoomBtn.classList.remove('active');
+            targets = [];
+            particles = [];
+            floatingTexts = [];
+            aim = { x: width / 2, y: height / 2 };
+            scoreEl.textContent = score;
+            timeEl.textContent = timeLeft;
+            ammoEl.textContent = ammo;
+
+            for (let i = 0; i < 4; i++) {
+                spawnTarget();
+                targets[i].x = width * (0.2 + Math.random() * 0.6);
+            }
+
+            running = true;
+            overlay.classList.add('hidden');
+            lastTime = performance.now();
+            requestAnimationFrame(loop);
+        }
+
+        function reload() {
+            if (reloading) return;
+            reloading = true;
+            ammoEl.textContent = '...';
+            setTimeout(() => {
+                ammo = 6;
+                reloading = false;
+                ammoEl.textContent = ammo;
+            }, 900);
+        }
+
+        function shoot() {
+            if (!running || reloading) return;
+            if (ammo <= 0) {
+                reload();
+                return;
+            }
+
+            ammo--;
+            ammoEl.textContent = ammo;
+            recoil = 18;
+            if (ammo === 0) reload();
+
+            // Atış kontrolü
+            let hit = false;
+            for (let i = targets.length - 1; i >= 0; i--) {
+                const t = targets[i];
+                const dist = Math.hypot(aim.x - t.x, aim.y - t.y);
+                if (dist <= t.radius) {
+                    hit = true;
+                    const isBullseye = dist <= t.radius * 0.4;
+                    const pts = isBullseye ? 50 : 20;
+                    score += pts;
+                    scoreEl.textContent = score;
+
+                    floatingTexts.push({
+                        x: t.x,
+                        y: t.y - 10,
+                        text: isBullseye ? `TAM İSABET +${pts}` : `+${pts}`,
+                        color: isBullseye ? '#fbbf24' : '#22d3ee',
+                        life: 1
+                    });
+
+                    for (let p = 0; p < 16; p++) {
+                        particles.push({
+                            x: t.x,
+                            y: t.y,
+                            vx: (Math.random() - 0.5) * 260,
+                            vy: (Math.random() - 0.5) * 260,
+                            color: isBullseye ? '#fbbf24' : '#f43f5e',
+                            life: 1
+                        });
+                    }
+
+                    targets.splice(i, 1);
+                    spawnTarget();
+                    break;
+                }
+            }
+
+            if (!hit) {
+                floatingTexts.push({
+                    x: aim.x,
+                    y: aim.y - 15,
+                    text: 'ISKA',
+                    color: '#94a3b8',
+                    life: 0.7
+                });
+            }
+        }
+
+        function update(dt) {
+            timerAcc += dt;
+            if (timerAcc >= 1) {
+                timerAcc = 0;
+                timeLeft--;
+                timeEl.textContent = timeLeft;
+                if (timeLeft <= 0) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            // Hafif nefes / titreme efekti
+            const sway = zoomed ? 18 : 6;
+            aim.x += Math.sin(performance.now() * 0.0025) * sway * dt;
+            aim.y += Math.cos(performance.now() * 0.0032) * sway * dt;
+
+            // Geri tepme sönümleme
+            recoil *= 0.82;
+
+            // Hedefleri güncelle
+            targets.forEach((t, i) => {
+                t.x += t.vx * dt;
+                t.y += Math.sin(performance.now() * 0.003 + t.bobOffset) * 25 * dt;
+
+                if (t.x < -t.radius * 2 || t.x > width + t.radius * 2) {
+                    targets.splice(i, 1);
+                    spawnTarget();
+                }
+            });
+
+            // Parçacıklar
+            particles.forEach((p, i) => {
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt * 2.2;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+
+            // Uçan yazılar
+            floatingTexts.forEach((ft, i) => {
+                ft.y -= 45 * dt;
+                ft.life -= dt * 1.3;
+                if (ft.life <= 0) floatingTexts.splice(i, 1);
+            });
+        }
+
+        function drawScene() {
+            // Arka plan ızgarası / derinlik
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, width, height);
+
+            // Ufuk çizgisi & binalar (silüet)
+            ctx.fillStyle = '#0b1120';
+            ctx.fillRect(0, height * 0.68, width, height * 0.32);
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < width; x += 60) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, height);
+                ctx.stroke();
+            }
+
+            // Hedefler
+            targets.forEach(t => {
+                ctx.save();
+                ctx.translate(t.x, t.y);
+
+                // Dış halka
+                ctx.beginPath();
+                ctx.arc(0, 0, t.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fill();
+
+                // Orta halka
+                ctx.beginPath();
+                ctx.arc(0, 0, t.radius * 0.7, 0, Math.PI * 2);
+                ctx.fillStyle = '#334155';
+                ctx.fill();
+
+                // Merkez (kırmızı tam isabet)
+                ctx.beginPath();
+                ctx.arc(0, 0, t.radius * 0.38, 0, Math.PI * 2);
+                ctx.fillStyle = '#f43f5e';
+                ctx.fill();
+
+                ctx.restore();
+            });
+
+            // Parçacıklar
+            particles.forEach(p => {
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            // Uçan yazılar
+            floatingTexts.forEach(ft => {
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.fillStyle = ft.color;
+                ctx.font = '800 18px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, ft.x, ft.y);
+            });
+            ctx.globalAlpha = 1;
+        }
+
+        function drawScope() {
+            const cx = aim.x;
+            const cy = aim.y - recoil;
+
+            if (zoomed) {
+                // Dürbün dışı karartma
+                ctx.save();
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+                ctx.beginPath();
+                ctx.rect(0, 0, width, height);
+                ctx.arc(cx, cy, 130, 0, Math.PI * 2, true);
+                ctx.fill();
+
+                // Dürbün çerçevesi
+                ctx.strokeStyle = 'rgba(34, 211, 238, 0.8)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 130, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // Artı çizgileri
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(cx - 130, cy);
+                ctx.lineTo(cx + 130, cy);
+                ctx.moveTo(cx, cy - 130);
+                ctx.lineTo(cx, cy + 130);
+                ctx.stroke();
+                ctx.restore();
+            } else {
+                // Normal nişangah
+                ctx.save();
+                ctx.strokeStyle = '#22d3ee';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = '#f43f5e';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function loop(now) {
+            if (!running) return;
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            update(dt);
+
+            ctx.save();
+            if (zoomed) {
+                const scale = 1.8;
+                ctx.translate(aim.x, aim.y);
+                ctx.scale(scale, scale);
+                ctx.translate(-aim.x, -aim.y);
+            }
+            drawScene();
+            ctx.restore();
+
+            drawScope();
+            requestAnimationFrame(loop);
+        }
+
+        function gameOver() {
+            running = false;
+            zoomed = false;
+            zoomBtn.classList.remove('active');
+            titleEl.textContent = 'GÖREV TAMAMLANDI';
+            subtitleEl.textContent = `Toplam Skorun: ${score}`;
+            startBtn.textContent = 'TEKRAR OYNA';
+            overlay.classList.remove('hidden');
+        }
+
+        // Dokunmatik ve fare ile nişan alma
+        let lastTouch = null;
+        canvas.addEventListener('touchstart', e => {
+            lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', e => {
+            if (!lastTouch) return;
+            const dx = e.touches[0].clientX - lastTouch.x;
+            const dy = e.touches[0].clientY - lastTouch.y;
+            const sensitivity = zoomed ? 0.55 : 1.0;
+            aim.x = Math.max(0, Math.min(width, aim.x + dx * sensitivity));
+            aim.y = Math.max(0, Math.min(height, aim.y + dy * sensitivity));
+            lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }, { passive: true });
+
+        canvas.addEventListener('mousemove', e => {
+            if (!running) return;
+            aim.x = e.clientX;
+            aim.y = e.clientY;
+        });
+
+        canvas.addEventListener('mousedown', e => {
+            if (running && e.button === 0) shoot();
+        });
+
+        zoomBtn.addEventListener('click', () => {
+            zoomed = !zoomed;
+            zoomBtn.classList.toggle('active', zoomed);
+        });
+
+        fireBtn.addEventListener('click', shoot);
+        startBtn.addEventListener('click', resetGame);
+
+        drawScene();
+    </script>
+</body>
+</html>
